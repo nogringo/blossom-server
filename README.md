@@ -307,7 +307,7 @@ upload:
 Any other pubkey gets `403` for an image or a video on `PUT /upload`, `PUT /mirror` and `PUT /media`, and stores other blobs as before. The content is checked
 as well as the declared type, so an image sent as `application/octet-stream` is refused too, while an audio-only MP4 or WebM file is accepted. Telling audio
 from video needs `ffprobe`: without it, these containers are refused. Only images and videos sent as such are recognized, not those inside an archive, a PDF or
-an encrypted blob.
+an encrypted blob. About one encrypted blob in 65,000 starts like a JPEG XL image by chance and is refused: encrypting it again gives other bytes.
 
 The list is read at startup and every `refreshIntervalMs` (default 1 hour). A failed read keeps the previous pubkeys, and nobody stores images or videos until a
 first read succeeds. A pubkey that leaves the list keeps the blobs it already stored. `requireAuth` must be `true` on every enabled write endpoint, and storage
