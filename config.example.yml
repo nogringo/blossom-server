@@ -452,6 +452,7 @@ report:
   # Enable the PUT /report endpoint (BUD-09).
   # Clients submit NIP-56 kind:1984 report events to flag blobs for review.
   # Reported blobs are stored in the database for operator review via the admin dashboard.
+  # One report is at most 64 KB and names at most 20 different blobs.
   enabled: true
 
   # Tell the operator about new reports: they are sent to this address as a JSON POST,

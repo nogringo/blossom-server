@@ -1,4 +1,5 @@
 import { Hono } from "@hono/hono";
+import { HTTPException } from "@hono/hono/http-exception";
 import type { Client } from "@libsql/client";
 import type { NostrEvent } from "nostr-tools";
 import { verifyEvent } from "nostr-tools/pure";
@@ -10,8 +11,11 @@ import { errorResponse } from "../middleware/errors.ts";
 import { hasBlob } from "../db/blobs.ts";
 import { insertReport, REPORT_TYPES } from "../db/reports.ts";
 import type { ReportType } from "../db/reports.ts";
+import { readJsonBody } from "../utils/json-body.ts";
 
 const SHA256_RE = /^[0-9a-f]{64}$/;
+/** The event's content is stored once per blob, so this bounds what one small request can write. */
+const MAX_BLOBS_PER_REPORT = 20;
 
 function isStringTagArray(value: unknown): value is string[][] {
   return Array.isArray(value) &&
@@ -45,8 +49,9 @@ export function buildReportRouter(
 
     let body: unknown;
     try {
-      body = await ctx.req.json();
-    } catch {
+      body = await readJsonBody(ctx);
+    } catch (err) {
+      if (err instanceof HTTPException) throw err;
       return errorResponse(ctx, 400, "Request body must be valid JSON");
     }
 
@@ -104,6 +109,10 @@ export function buildReportRouter(
         400,
         `Invalid blob hash in x tag: ${invalidHashes[0][1]}`,
       );
+    }
+
+    if (new Set(xTags.map((t) => t[1])).size > MAX_BLOBS_PER_REPORT) {
+      return errorResponse(ctx, 400, `Report event must not name more than ${MAX_BLOBS_PER_REPORT} different blobs`);
     }
 
     const notifications: ReportNotification[] = [];

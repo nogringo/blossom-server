@@ -4,7 +4,7 @@
  * Pipeline (main thread unless noted):
  *   1.  config.mirror.enabled check → 403
  *   2.  BUD-11 auth check (t="upload") → 401/403; banned pubkey → 403
- *   3.  Parse JSON body { url } → 400
+ *   3.  Parse JSON body { url } → 400, over 64 KB → 413
  *   4.  Validate URL scheme (http/https only) → 400
  *   5.  Pre-fetch pubkey allowlist and worker-capacity checks; requested hash
  *       (URL path or single auth x tag) banned → 403
@@ -57,6 +57,7 @@ import { getPool, WorkerJobError } from "../workers/pool.ts";
 import { BODY_IDLE_TIMEOUT_ERROR, BODY_TOTAL_TIMEOUT_ERROR, byteCapGuard, withBodyDeadline } from "../utils/streams.ts";
 import type { Config } from "../config/schema.ts";
 import type { ServerRuntime } from "../runtime.ts";
+import { readJsonBody } from "../utils/json-body.ts";
 import { mimeToExt } from "../utils/mime.ts";
 import { type Nip94Tag, nip94Tags, optionalNip94Tags } from "../utils/nip94.ts";
 import { getBaseUrl, getBlobUrl } from "../utils/url.ts";
@@ -283,7 +284,7 @@ export function buildMirrorRouter(
 
     let mirrorUrl: URL;
     try {
-      const body = (await ctx.req.json()) as { url?: unknown };
+      const body = (await readJsonBody(ctx)) as { url?: unknown };
       if (!body.url || typeof body.url !== "string") {
         debug(debugPrefix, "rejected: missing url field in body");
         return errorResponse(
@@ -293,7 +294,11 @@ export function buildMirrorRouter(
         );
       }
       mirrorUrl = new URL(body.url);
-    } catch {
+    } catch (err) {
+      if (err instanceof HTTPException) {
+        debug(debugPrefix, `rejected: ${err.message}`);
+        throw err;
+      }
       debug(debugPrefix, "rejected: invalid JSON body");
       return errorResponse(
         ctx,
