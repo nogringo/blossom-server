@@ -9,6 +9,11 @@
 - Add `report.webhook.url` to send new `PUT /report` reports of stored blobs to the operator as a JSON POST, for example to get phone notifications through
   ntfy.
 
+### Patch Changes
+
+- Limit `PUT /report` and `PUT /mirror` request bodies to 64 KB (`413`) and one report to 20 different blobs (`400`), so nobody can fill the disk or memory with
+  a few oversized reports.
+
 ## 6.5.2 - 2026-12-23
 
 ### Patch Changes
