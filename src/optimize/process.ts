@@ -90,6 +90,25 @@ export interface VideoMetadata {
   duration?: string;
 }
 
+/** Whether a container holds a video stream, cover art aside. Throws when it cannot be probed. */
+export async function hasVideoStream(inputPath: string): Promise<boolean> {
+  const { stdout } = await runMediaProcess("ffprobe", [
+    "-v",
+    "error",
+    ...VIDEO_INPUT_ARGS,
+    "-select_streams",
+    "v",
+    "-show_entries",
+    "stream_disposition=attached_pic",
+    "-of",
+    "json",
+    "-i",
+    inputPath,
+  ], 10_000);
+  const { streams = [] }: { streams?: { disposition?: { attached_pic?: number } }[] } = JSON.parse(new TextDecoder().decode(stdout));
+  return streams.some((stream) => stream.disposition?.attached_pic !== 1);
+}
+
 export async function probeVideo(inputPath: string): Promise<{ video: VideoMetadata; duration: number }> {
   const { stdout } = await runMediaProcess("ffprobe", [
     "-v",

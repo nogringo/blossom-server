@@ -197,6 +197,7 @@ Compose example and NixOS module enable this safeguard automatically; direct sou
 | `upload.maxSize`                  | `2147483648`     | Maximum upload size in bytes (2 GB)                                                                                    |
 | `upload.workers`                  | `0`              | Upload worker threads (0 = one per CPU core)                                                                           |
 | `upload.requirePubkeyInRule`      | `false`          | Reject uploads unless the uploader's pubkey appears in a storage rule                                                  |
+| `upload.visualAllowlist.url`      | _(none)_         | Text file at an https URL, one hex pubkey per line: only these pubkeys may store images and videos                     |
 | `upload.bodyIdleTimeout`          | `60000`          | Timeout (ms) without request-body data before a `PUT /upload` or `PUT /media` is abandoned with `408`; 0 = no limit    |
 | `mirror.enabled`                  | `true`           | Enable `PUT /mirror` (BUD-04)                                                                                          |
 | `mirror.connectTimeout`           | `30000`          | Timeout (ms) to connect to the origin; 0 = no limit                                                                    |
@@ -289,6 +290,27 @@ A failed refresh keeps the previously fetched pubkeys; a domain that has never b
 pubkey-scoped, even while its fetched list is still empty, so it never matches everyone. Removing a name from `nostr.json` revokes that user's upload access on
 the next refresh and moves their existing blobs to the next matching rule for retention. Domains can also be edited per rule in the admin console; a newly added
 domain is fetched immediately. Fetched members are kept in memory only and never written to the rules.
+
+### Images and videos from known pubkeys only
+
+`upload.visualAllowlist` keeps the server open to everyone, except for images and videos, which only the pubkeys of a list may store. The list is a text file
+with one hex pubkey per line, such as [nostr-allowlist](https://github.com/nogringo/nostr-allowlist):
+
+```yaml
+upload:
+  visualAllowlist:
+    url: https://raw.githubusercontent.com/nogringo/nostr-allowlist/main/pubkeys.txt
+    refreshIntervalMs: 3600000
+```
+
+Any other pubkey gets `403` for an image or a video on `PUT /upload`, `PUT /mirror` and `PUT /media`, and stores other blobs as before. The content is checked
+as well as the declared type, so an image sent as `application/octet-stream` is refused too, while an audio-only MP4 or WebM file is accepted. Telling audio
+from video needs `ffprobe`: without it, these containers are refused. Only images and videos sent as such are recognized, not those inside an archive, a PDF or
+an encrypted blob.
+
+The list is read at startup and every `refreshIntervalMs` (default 1 hour). A failed read keeps the previous pubkeys, and nobody stores images or videos until a
+first read succeeds. A pubkey that leaves the list keeps the blobs it already stored. `requireAuth` must be `true` on every enabled write endpoint, and storage
+rules still apply: set `media.requirePubkeyInRule: false` to let the whole list use `/media`.
 
 ## Authentication (BUD-11)
 

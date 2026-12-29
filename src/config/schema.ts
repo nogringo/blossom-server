@@ -101,6 +101,25 @@ const StorageSchema = z.object({
     .describe("NIP-05 domain allowlist refresh settings. Only used by rules that set nip05Domains."),
 });
 
+const VisualAllowlistSchema = z.object({
+  url: z
+    .url({ protocol: /^https$/, error: "Expected an https:// URL" })
+    .describe("Text file naming one hex pubkey per line, 16 MiB at most. Other lines are ignored."),
+  refreshIntervalMs: z
+    .number()
+    .int()
+    .min(60_000)
+    .max(2_147_483_647, "Must be at most 2147483647 ms (~24.8 days), the largest delay setTimeout supports")
+    .default(3_600_000)
+    .describe("Gap in milliseconds between the end of one read of the list and the start of the next. Default: 1 hour."),
+  timeoutMs: z
+    .number()
+    .int()
+    .min(1000)
+    .default(15_000)
+    .describe("Timeout in milliseconds for one read of the list. A failed read keeps the previous pubkeys. Default: 15 seconds."),
+});
+
 const UploadSchema = z.object({
   enabled: z
     .boolean()
@@ -151,6 +170,12 @@ const UploadSchema = z.object({
     .default(false)
     .describe(
       "When true, uploads are rejected unless the uploader's pubkey appears in at least one storage rule's pubkeys list. Enables closed/invite-only servers.",
+    ),
+  visualAllowlist: VisualAllowlistSchema
+    .optional()
+    .describe(
+      "When set, only the pubkeys of this list may store images and videos, through PUT /upload, PUT /mirror and PUT /media. " +
+        "Checked on the declared type and on the content. Other blobs are not affected. Requires auth on every enabled write endpoint.",
     ),
   bodyIdleTimeout: z
     .number()
@@ -657,6 +682,17 @@ export const ConfigSchema = z
     report: ReportSchema.optional()
       .transform((v) => v ?? ReportSchema.parse({}))
       .describe("Blob report endpoint settings (BUD-09)."),
+  })
+  .superRefine((config, ctx) => {
+    if (!config.upload.visualAllowlist) return;
+    for (const endpoint of ["upload", "mirror", "media"] as const) {
+      if (!config[endpoint].enabled || config[endpoint].requireAuth) continue;
+      ctx.addIssue({
+        code: "custom",
+        path: [endpoint, "requireAuth"],
+        message: "Must be true when upload.visualAllowlist is set",
+      });
+    }
   })
   .transform((raw) => {
     // Merge deprecated databasePath into the database section.

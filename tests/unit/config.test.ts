@@ -48,6 +48,23 @@ Deno.test("ConfigSchema: video metadata copying and landing optimization preset 
   assertEquals(ConfigSchema.safeParse({ media: { video: { keepMetadata: "true" } } }).success, false);
 });
 
+Deno.test("ConfigSchema: upload.visualAllowlist takes an https URL and needs auth on every enabled write endpoint", () => {
+  const visualAllowlist = { url: "https://example.org/pubkeys.txt" };
+  assertEquals(ConfigSchema.parse({}).upload.visualAllowlist, undefined);
+  assertEquals(ConfigSchema.parse({ upload: { visualAllowlist } }).upload.visualAllowlist, {
+    url: visualAllowlist.url,
+    refreshIntervalMs: 3_600_000,
+    timeoutMs: 15_000,
+  });
+  assertEquals(ConfigSchema.safeParse({ upload: { visualAllowlist: { url: "http://example.org/pubkeys.txt" } } }).success, false);
+
+  const issuePaths = (input: Record<string, unknown>) => ConfigSchema.safeParse(input).error?.issues.map((issue) => issue.path.join("."));
+  assertEquals(issuePaths({ upload: { visualAllowlist, requireAuth: false } }), ["upload.requireAuth"]);
+  assertEquals(issuePaths({ upload: { visualAllowlist }, mirror: { requireAuth: false } }), ["mirror.requireAuth"]);
+  assertEquals(issuePaths({ upload: { visualAllowlist }, media: { enabled: true, requireAuth: false } }), ["media.requireAuth"]);
+  assertEquals(issuePaths({ upload: { visualAllowlist }, mirror: { enabled: false, requireAuth: false }, media: { requireAuth: false } }), undefined);
+});
+
 Deno.test("ConfigSchema: landing stats are shown by default and can be hidden", () => {
   assertEquals(ConfigSchema.parse({}).landing.showStats, true);
   assertEquals(ConfigSchema.parse({ landing: { showStats: false } }).landing.showStats, false);

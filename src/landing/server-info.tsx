@@ -49,6 +49,15 @@ export const ServerInfo: FC<{ config: Config; rules: StorageRule[] }> = ({ confi
           </div>
         </div>
 
+        {upload.visualAllowlist && (
+          <div class="flex items-center justify-between">
+            <span class="text-gray-400 text-sm">Images and videos</span>
+            <span class="bg-yellow-900 text-yellow-300 text-xs font-semibold px-2 py-1 rounded">
+              Allowlist only
+            </span>
+          </div>
+        )}
+
         {/* Divider */}
         <div class="border-t border-gray-800" />
 

@@ -34,6 +34,7 @@ import type { Config } from "../config/schema.ts";
 import type { ServerRuntime } from "../runtime.ts";
 import type { ModerationService } from "../moderation/service.ts";
 import { BLOB_BLOCKED_REASON, isAuthPubkeyBanned, rejectBannedPubkey, rejectBlockedBlob } from "./moderation-guard.ts";
+import { mayStoreVisuals, rejectVisual } from "./visual-guard.ts";
 
 interface BlobDescriptor {
   url: string;
@@ -261,6 +262,11 @@ export function buildMediaRouter(
       return rejectBannedPubkey(ctx);
     }
 
+    // This endpoint only takes images and videos.
+    if (!mayStoreVisuals(runtime, ctx.get("auth")?.pubkey)) {
+      return rejectVisual(ctx);
+    }
+
     const xSha256 = ctx.req.header("x-sha-256")?.toLowerCase();
     if (xSha256 && /^[0-9a-f]{64}$/.test(xSha256) && (await runtime.moderation.isHashBanned(xSha256))) {
       return rejectBlockedBlob(ctx);
@@ -362,6 +368,11 @@ export function buildMediaRouter(
       if (isAuthPubkeyBanned(ctx, runtime.moderation)) {
         debug(debugPrefix, "rejected: pubkey is banned");
         return rejectBannedPubkey(ctx);
+      }
+
+      if (!mayStoreVisuals(runtime, auth?.pubkey)) {
+        debug(debugPrefix, "rejected: pubkey may not store visuals");
+        return rejectVisual(ctx);
       }
 
       const contentLengthHeader = ctx.req.header("content-length");

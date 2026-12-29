@@ -2,6 +2,8 @@ import type { Config } from "../../config/schema.ts";
 import { getFileRule, pubkeyAllowedByRules } from "../../prune/rules.ts";
 import type { ConfiguredStorageRule, ManagedStorageRule } from "../../policy/rule-schema.ts";
 import type { ServerRuntime } from "../../runtime.ts";
+import { isVisualMime } from "../../optimize/visual.ts";
+import { mayStoreVisuals, VISUAL_NOT_ALLOWED_REASON } from "../../routes/visual-guard.ts";
 import { InvalidConfigError, parseConfigText } from "../../config/loader.ts";
 import {
   cleanRule,
@@ -121,7 +123,11 @@ export function createRuleService(config: Config, runtime: ServerRuntime, config
             reason: require ? "No storage rule admits this pubkey and type" : "No storage rule matches this type",
           };
         }
-        return { ruleIndex: indexMap[active.indexOf(rule)], accepted: true, status: 200, reason: null };
+        const ruleIndex = indexMap[active.indexOf(rule)];
+        if ((probe.endpoint === "media" || isVisualMime(probe.mimeType)) && !mayStoreVisuals(runtime, probe.pubkey)) {
+          return { ruleIndex, accepted: false, status: 403, reason: VISUAL_NOT_ALLOWED_REASON };
+        }
+        return { ruleIndex, accepted: true, status: 200, reason: null };
       });
 
       let pruneSample: PruneCandidateDto[] | null = null;

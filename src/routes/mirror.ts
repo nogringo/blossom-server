@@ -25,6 +25,7 @@
  *         - Auth present + 0 x tags → 403 (x tag is REQUIRED for PUT /mirror)
  *         - Auth present + x tags present but none matches hash → 403
  *  13b. Downloaded hash banned → 403
+ *  13c. Image or video content from a pubkey outside upload.visualAllowlist → 403 (its Content-Type is checked at step 10)
  *  14.  Dedup guard, under the hash's lease: if the blob is stored, discard the staged
  *       bytes, grant ownership and return the stored descriptor
  *  15.  Atomic Deno.rename(tmpPath → <storageDir>/<hash>[.<ext>])
@@ -62,7 +63,9 @@ import { getBaseUrl, getBlobUrl } from "../utils/url.ts";
 import { getFileRule, pubkeyAllowedByRules } from "../prune/rules.ts";
 import { extractDimensions } from "../optimize/dimensions.ts";
 import { checkLiteralHost, parseIPv4, parseIPv6, validateResolvedRecords } from "../utils/ip-guard.ts";
+import { isVisualMime } from "../optimize/visual.ts";
 import { BLOB_BLOCKED_REASON, isAuthPubkeyBanned, rejectBannedPubkey, rejectBlockedBlob } from "./moderation-guard.ts";
+import { mayStoreVisuals, rejectVisualFile, VISUAL_NOT_ALLOWED_REASON } from "./visual-guard.ts";
 
 const SHA256_IN_PATH_RE = /([0-9a-f]{64})(?:\.[a-z0-9]{1,10})?\/?$/i;
 
@@ -445,6 +448,13 @@ export function buildMirrorRouter(
       );
     }
 
+    const visualsAllowed = mayStoreVisuals(runtime, auth?.pubkey);
+    if (!visualsAllowed && isVisualMime(mimeType)) {
+      await originResponse.body?.cancel();
+      debug(debugPrefix, `rejected: pubkey may not store visuals, mime=${mimeType}`);
+      return errorResponse(ctx, 403, VISUAL_NOT_ALLOWED_REASON);
+    }
+
     const body = originResponse.body;
     if (!body) {
       debug(debugPrefix, "rejected: origin returned empty body");
@@ -570,6 +580,15 @@ export function buildMirrorRouter(
       await storage.abortWrite(session).catch(() => {});
       debug(debugPrefix, `rejected: blob is banned — ${hash.slice(0, 8)}`);
       return errorResponse(ctx, 403, BLOB_BLOCKED_REASON);
+    }
+
+    if (!visualsAllowed) {
+      const rejection = await rejectVisualFile(ctx, session.tmpPath);
+      if (rejection) {
+        await storage.abortWrite(session).catch(() => {});
+        debug(debugPrefix, `rejected: pubkey may not store visuals, mime=${mimeType} status=${rejection.status}`);
+        return rejection;
+      }
     }
 
     const ext = mimeToExt(mimeType);
