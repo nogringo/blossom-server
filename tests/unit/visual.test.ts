@@ -27,10 +27,19 @@ Deno.test("isVisualFile: judges the content, whatever the name", async () => {
     }
     encoded("video", true, [...PICTURE, ...H264, "-f", "mp4"]);
     encoded("video-as-m4a", true, [...PICTURE, ...H264, "-f", "mp4", "-brand", "M4A "]);
+    encoded("bmp", true, [...PICTURE, "-c:v", "bmp", "-f", "image2pipe"]);
+    encoded("video-ts", true, [...PICTURE, ...H264, "-f", "mpegts"]);
+    encoded("video-m2ts", true, [...PICTURE, ...H264, "-f", "mpegts", "-mpegts_m2ts_mode", "1"]);
+    encoded("voice-ts", false, [...TONE, "-c:a", "aac", "-f", "mpegts"]);
     encoded("voice-mp4", false, [...TONE, "-c:a", "aac", "-f", "mp4"]);
     encoded("voice-webm", false, [...TONE, "-c:a", "libopus", "-f", "webm"]);
     encoded("voice-ogg", false, [...TONE, "-c:a", "libopus", "-f", "ogg"]);
-    raw("encrypted", new Uint8Array(4096).map((_, i) => (i * 167 + 13) % 251));
+    const encrypted = (signature: Record<number, number> = {}) => Object.assign(new Uint8Array(4096).map((_, i) => (i * 167 + 13) % 251), signature);
+    raw("encrypted", encrypted());
+    raw("encrypted-like-bmp", encrypted({ 0: 0x42, 1: 0x4D }));
+    raw("encrypted-like-ts", encrypted({ 0: 0x47, 188: 0x47 }));
+    raw("encrypted-like-m2ts", encrypted({ 4: 0x47, 196: 0x47 }));
+    raw("short-like-bmp", "BM");
     raw("text", "hello");
     raw("empty", "");
 
@@ -46,6 +55,18 @@ Deno.test("isVisualFile: judges the content, whatever the name", async () => {
     }));
   } finally {
     await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("isVisualFile: a BMP image with its reserved fields set is still an image", async () => {
+  const path = await Deno.makeTempFile();
+  try {
+    const bmp = new Uint8Array(58);
+    bmp.set([0x42, 0x4D, 58, 0, 0, 0, 1, 2, 3, 4, 54, 0, 0, 0, 40]);
+    await Deno.writeFile(path, bmp);
+    assertEquals(await isVisualFile(path), true);
+  } finally {
+    await Deno.remove(path);
   }
 });
 
