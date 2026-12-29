@@ -454,6 +454,14 @@ report:
   # Reported blobs are stored in the database for operator review via the admin dashboard.
   enabled: true
 
+  # Tell the operator about new reports: they are sent to this address as a JSON POST,
+  # {"reports": [{"eventId", "reporter", "blob", "type", "content", "created"}], "omitted": 0}.
+  # Reports of blobs this server does not store are left out. Calls are at least one minute
+  # apart and carry at most 20 reports; "omitted" counts the others. A failed call is retried.
+  # The README shows an ntfy URL that turns them into phone notifications.
+  # webhook:
+  #   url: ${REPORT_WEBHOOK_URL}
+
 # ---------------------------------------------------------------------------
 # Network
 # ---------------------------------------------------------------------------

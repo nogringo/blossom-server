@@ -210,6 +210,7 @@ Compose example and NixOS module enable this safeguard automatically; direct sou
 | `media.enabled`                   | `false`          | Enable `PUT /media` (BUD-05); requires ffmpeg for video                                                                |
 | `media.requirePubkeyInRule`       | `true`           | Reject media uploads unless the uploader's pubkey appears in the matching storage rule                                 |
 | `report.enabled`                  | `true`           | Enable `PUT /report` (BUD-09)                                                                                          |
+| `report.webhook.url`              | _(none)_         | Address that receives new reports of stored blobs as a JSON POST                                                       |
 | `landing.enabled`                 | `true`           | Enable the landing page at `/`                                                                                         |
 | `landing.title`                   | `Blossom Server` | Page title shown in `<title>` and `<h1>`                                                                               |
 | `dashboard.enabled`               | `false`          | Enable the admin dashboard at `/admin`                                                                                 |
@@ -380,6 +381,41 @@ holding.
 | `PUT`  | `/report` | None | Submit a NIP-56 kind:1984 Nostr event to flag a blob for operator review. |
 
 _\* Auth requirement is configurable per-endpoint via `requireAuth` in the config._
+
+### Report Notifications
+
+Set `report.webhook.url` to be told about new reports instead of having to open the admin console. They are sent as a JSON `POST`, with one entry per reported
+blob:
+
+```json
+{
+  "reports": [
+    {
+      "eventId": "<kind 1984 event id>",
+      "reporter": "<pubkey>",
+      "blob": "<sha256>",
+      "type": "illegal",
+      "content": "<message>",
+      "created": 1704067200
+    }
+  ],
+  "omitted": 0
+}
+```
+
+`type` is `null` when the report gives none or an unknown one. Anyone can file reports, so those about blobs the server does not store are left out, `content`
+is cut to 500 characters, and calls are at least one minute apart with at most 20 entries: `omitted` counts the others. All reports remain in the admin console.
+A failed call is retried every minute, until the server restarts.
+
+[ntfy](https://docs.ntfy.sh/publish/#message-templating) can turn these calls into phone notifications without a bridge:
+
+```yaml
+report:
+  webhook:
+    url: 'https://ntfy.sh/<topic>?template=yes&title=New blob reports&message={{range .reports}}{{or .type "other"}} {{.blob}}%0A{{end}}{{if .omitted}}and {{.omitted}} more{{end}}&click=https://blobs.example.com/admin/reports'
+```
+
+On a public ntfy server, anyone who knows the topic can read the notifications: choose a name that cannot be guessed.
 
 ### Response Format
 

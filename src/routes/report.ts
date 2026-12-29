@@ -3,9 +3,11 @@ import type { Client } from "@libsql/client";
 import type { NostrEvent } from "nostr-tools";
 import { verifyEvent } from "nostr-tools/pure";
 import { type BlossomVariables, optionalAuth } from "../middleware/auth.ts";
+import type { ReportNotification, ReportWebhook } from "../moderation/report-webhook.ts";
 import type { ModerationService } from "../moderation/service.ts";
 import { rejectBannedPubkey } from "./moderation-guard.ts";
 import { errorResponse } from "../middleware/errors.ts";
+import { hasBlob } from "../db/blobs.ts";
 import { insertReport, REPORT_TYPES } from "../db/reports.ts";
 import type { ReportType } from "../db/reports.ts";
 
@@ -29,6 +31,7 @@ function isReportEvent(value: Record<string, unknown>): value is NostrEvent {
 export function buildReportRouter(
   db: Client,
   moderation: Pick<ModerationService, "isPubkeyBanned">,
+  webhook: Pick<ReportWebhook, "notify"> | null,
 ): Hono<{ Variables: BlossomVariables }> {
   const app = new Hono<{ Variables: BlossomVariables }>();
 
@@ -103,10 +106,11 @@ export function buildReportRouter(
       );
     }
 
+    const notifications: ReportNotification[] = [];
     for (const [, blobHash, reportType] of xTags) {
       const type = reportType && (REPORT_TYPES as readonly string[]).includes(reportType) ? (reportType as ReportType) : null;
 
-      await insertReport(db, {
+      const isNew = await insertReport(db, {
         event_id: eventId,
         reporter,
         blob: blobHash,
@@ -114,7 +118,11 @@ export function buildReportRouter(
         content,
         created,
       });
+      if (webhook && isNew && await hasBlob(db, blobHash)) {
+        notifications.push({ eventId, reporter, blob: blobHash, type, content, created });
+      }
     }
+    if (notifications.length > 0) webhook?.notify(notifications);
 
     return ctx.json({ success: true }, 200);
   });

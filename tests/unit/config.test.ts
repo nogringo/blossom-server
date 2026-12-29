@@ -65,6 +65,13 @@ Deno.test("ConfigSchema: upload.visualAllowlist takes an https URL and needs aut
   assertEquals(issuePaths({ upload: { visualAllowlist }, mirror: { enabled: false, requireAuth: false }, media: { requireAuth: false } }), undefined);
 });
 
+Deno.test("ConfigSchema: report.webhook is off by default and takes an http or https URL", () => {
+  const parse = (url: string) => ConfigSchema.safeParse({ report: { webhook: { url } } });
+  assertEquals(ConfigSchema.parse({}).report.webhook, undefined);
+  assertEquals(parse("https://example.org/hook").data?.report, { enabled: true, webhook: { url: "https://example.org/hook" } });
+  assertEquals([parse("http://ntfy/reports").success, parse("ftp://example.org").success, parse("").success], [true, false, false]);
+});
+
 Deno.test("ConfigSchema: landing stats are shown by default and can be hidden", () => {
   assertEquals(ConfigSchema.parse({}).landing.showStats, true);
   assertEquals(ConfigSchema.parse({ landing: { showStats: false } }).landing.showStats, false);

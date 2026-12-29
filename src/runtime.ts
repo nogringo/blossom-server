@@ -9,6 +9,7 @@ import type { Config } from "./config/schema.ts";
 import type { IBlobStorage } from "./storage/interface.ts";
 import { RuleStore } from "./policy/rule-store.ts";
 import { PruneScheduler, type PruneSchedulerOptions } from "./prune/scheduler.ts";
+import { ReportWebhook } from "./moderation/report-webhook.ts";
 import { ModerationService } from "./moderation/service.ts";
 import { PubkeyList } from "./allowlist/pubkey-list.ts";
 import { createNip05Allowlist, logNip05Results, type Nip05Allowlist, type Nip05RefreshTimers, startNip05Refresh } from "./allowlist/nip05.ts";
@@ -28,6 +29,8 @@ export interface ServerRuntime {
   visualAllowlist: PubkeyList | null;
   /** Local pubkey and blob bans. Initialized (banned pubkeys loaded into memory). */
   moderation: ModerationService;
+  /** Tells the operator about new reports; null when report.webhook is not set. */
+  reportWebhook: ReportWebhook | null;
 }
 
 export interface ServerRuntimeOptions {
@@ -38,6 +41,8 @@ export interface ServerRuntimeOptions {
   nip05Timers?: Nip05RefreshTimers;
   /** Injectable fetch for upload.visualAllowlist (tests). */
   visualAllowlistFetch?: typeof fetch;
+  /** Injectable fetch for report.webhook (tests). */
+  reportWebhookFetch?: typeof fetch;
 }
 
 export async function createServerRuntime(
@@ -63,6 +68,7 @@ export async function createServerRuntime(
     prune: new PruneScheduler(db, storage, config, rules, options.prune),
     nip05,
     visualAllowlist: visualAllowlist ? new PubkeyList({ ...visualAllowlist, fetchImpl: options.visualAllowlistFetch }) : null,
+    reportWebhook: config.report.webhook ? new ReportWebhook({ ...config.report.webhook, fetchImpl: options.reportWebhookFetch }) : null,
     startNip05({ initialDelayMs } = {}) {
       const intervalMs = config.storage.nip05.refreshIntervalMs;
       if (intervalMs > 0 && !stopRefresh) stopRefresh = startNip05Refresh(nip05, intervalMs, { initialDelayMs, timers: options.nip05Timers });
@@ -78,5 +84,6 @@ export async function createServerRuntime(
 export async function stopServerRuntime(runtime: ServerRuntime): Promise<void> {
   runtime.stopNip05();
   runtime.visualAllowlist?.stop();
+  runtime.reportWebhook?.stop();
   await runtime.prune.stop();
 }
