@@ -4,6 +4,7 @@ Untrusted uploads are processed with fixed, process-wide safety budgets:
 
 - At most two `/media` requests from body receipt through optimization and thumbnail creation. Excess requests receive HTTP 503 without queuing.
 - At most two concurrent best-effort dimension probes across `/upload`, `/mirror`, and `/media`. When busy or on failure, dimension metadata is omitted.
+- At most two concurrent probes telling audio from video for `upload.visualAllowlist`. Excess uploads that need one receive HTTP 503.
 - Images: at most 40 million pixels and 16,384 pixels per side. Animated GIF processing also limits input to 300 frames and 100 million total pixels. Sharp's
   decoder retains an input-pixel cap and a 30-second processing timeout.
 - Video optimization: known duration of at most 10 minutes, the same input dimension/pixel limits, at most 3840×2160 output and 60 FPS, and a 256 MiB output

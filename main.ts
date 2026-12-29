@@ -156,6 +156,9 @@ if (nip05Failed.length > 0 && nip05IntervalMs === 0) {
 // A failed startup fetch is retried soon rather than after the full interval.
 runtime.startNip05({ initialDelayMs: nip05Failed.length > 0 ? nip05RetryMs : undefined });
 
+// Read before the app is built, like NIP-05 domains, so listed pubkeys can upload images from the first request.
+await runtime.visualAllowlist?.start();
+
 // Build Hono app (async — landing router loads the prebuilt client JS at startup).
 const app = await buildApp(db, storage, config, { metrics, runtime, configPath });
 const metricsServer = metrics ? Deno.serve({ hostname: config.metrics.host, port: config.metrics.port }, metrics.fetch) : undefined;
@@ -210,6 +213,10 @@ const server = Deno.serve(
           (runtime.nip05.domains.length > 0
             ? `active (${runtime.nip05.domains.length} domains, refresh ${nip05IntervalMs > 0 ? `every ${nip05IntervalMs / 1000}s` : "at startup only"})`
             : "idle (no rules with nip05Domains)"),
+      );
+      console.log(
+        "  Visuals: images and videos      " +
+          (runtime.visualAllowlist ? `allowlist only (${runtime.visualAllowlist.size} pubkeys)` : "open to every uploader"),
       );
       console.log(
         "  Admin:   dashboard              " +

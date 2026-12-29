@@ -208,6 +208,23 @@ upload:
   # Enables closed/invite-only servers. Only meaningful with pubkey-scoped rules.
   requirePubkeyInRule: false
 
+  # When set, only the pubkeys of this list may store images and videos, through
+  # /upload, /mirror and /media. Everyone else gets 403 for them and can still
+  # store other blobs. The content is checked as well as the declared type, so an
+  # image sent as application/octet-stream is refused too.
+  #
+  # requireAuth must be true on every enabled write endpoint. storage.rules and
+  # requirePubkeyInRule still apply: with media.requirePubkeyInRule: true, a listed
+  # pubkey also needs a storage rule naming it to use /media.
+  # visualAllowlist:
+  #   # Text file at an https URL, one hex pubkey per line, 16 MiB at most.
+  #   url: https://raw.githubusercontent.com/nogringo/nostr-allowlist/main/pubkeys.txt
+  #   # Gap (ms) between two reads of the list. At least 60000 (1 minute).
+  #   refreshIntervalMs: 3600000 # 1 hour
+  #   # Timeout (ms) for one read. A failed read keeps the previous pubkeys. Until a
+  #   # first read succeeds, nobody can store images or videos.
+  #   timeoutMs: 15000
+
   # Timeout (ms) without request-body data before an upload to /upload or /media
   # is abandoned with 408 and its upload worker slot released. The timer resets
   # on every chunk, so only a client that stops sending is cut.

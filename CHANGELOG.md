@@ -1,5 +1,12 @@
 # blossom-server
 
+## Unreleased
+
+### Minor Changes
+
+- Add `upload.visualAllowlist` to let only the pubkeys of a list kept at an https URL store images and videos on `/upload`, `/mirror`, and `/media`, checking
+  the content as well as the declared type.
+
 ## 6.5.2 - 2026-12-23
 
 ### Patch Changes

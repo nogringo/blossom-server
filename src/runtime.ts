@@ -10,6 +10,7 @@ import type { IBlobStorage } from "./storage/interface.ts";
 import { RuleStore } from "./policy/rule-store.ts";
 import { PruneScheduler, type PruneSchedulerOptions } from "./prune/scheduler.ts";
 import { ModerationService } from "./moderation/service.ts";
+import { PubkeyList } from "./allowlist/pubkey-list.ts";
 import { createNip05Allowlist, logNip05Results, type Nip05Allowlist, type Nip05RefreshTimers, startNip05Refresh } from "./allowlist/nip05.ts";
 
 export interface ServerRuntime {
@@ -23,6 +24,8 @@ export interface ServerRuntime {
   startNip05(options?: { initialDelayMs?: number }): void;
   /** Stop the NIP-05 refresh loop and the rule-change subscription. */
   stopNip05(): void;
+  /** Pubkeys that may store images and videos; null when upload.visualAllowlist is not set. Created empty; main.ts calls start(). */
+  visualAllowlist: PubkeyList | null;
   /** Local pubkey and blob bans. Initialized (banned pubkeys loaded into memory). */
   moderation: ModerationService;
 }
@@ -33,6 +36,8 @@ export interface ServerRuntimeOptions {
   nip05Fetch?: typeof fetch;
   /** Injectable timers for the NIP-05 refresh loop (tests). */
   nip05Timers?: Nip05RefreshTimers;
+  /** Injectable fetch for upload.visualAllowlist (tests). */
+  visualAllowlistFetch?: typeof fetch;
 }
 
 export async function createServerRuntime(
@@ -51,11 +56,13 @@ export async function createServerRuntime(
     nip05.refreshMissing().then((result) => logNip05Results(result.domains)).catch((err) => console.warn("[nip05] refresh failed:", err));
   });
   let stopRefresh: (() => void) | undefined;
+  const { visualAllowlist } = config.upload;
   return {
     rules,
     moderation,
     prune: new PruneScheduler(db, storage, config, rules, options.prune),
     nip05,
+    visualAllowlist: visualAllowlist ? new PubkeyList({ ...visualAllowlist, fetchImpl: options.visualAllowlistFetch }) : null,
     startNip05({ initialDelayMs } = {}) {
       const intervalMs = config.storage.nip05.refreshIntervalMs;
       if (intervalMs > 0 && !stopRefresh) stopRefresh = startNip05Refresh(nip05, intervalMs, { initialDelayMs, timers: options.nip05Timers });
@@ -70,5 +77,6 @@ export async function createServerRuntime(
 /** Stop background work owned by the runtime. */
 export async function stopServerRuntime(runtime: ServerRuntime): Promise<void> {
   runtime.stopNip05();
+  runtime.visualAllowlist?.stop();
   await runtime.prune.stop();
 }

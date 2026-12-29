@@ -17,7 +17,8 @@
  *      no data arrives for upload.bodyIdleTimeout
  *   9. Await { hash, size } from worker
  *  10. Verify computed hash === X-SHA-256 header (if provided) — worker also checks,
- *      but we re-verify here before committing. Banned hash → 403
+ *      but we re-verify here before committing. Banned hash → 403. Image or video content
+ *      from a pubkey outside upload.visualAllowlist → 403
  *  11. Under a per-hash lease, re-read the row. A stored blob's staged bytes are discarded
  *      and its descriptor returned with 200; otherwise commit the staged bytes
  *      (Deno.rename tmpPath → <storageDir>/<hash>.<ext>, atomic, main thread)
@@ -50,7 +51,9 @@ import { BODY_IDLE_TIMEOUT_ERROR, byteCapGuard, withBodyDeadline } from "../util
 import { getBaseUrl, getBlobUrl } from "../utils/url.ts";
 import { getFileRule } from "../prune/rules.ts";
 import { extractDimensions } from "../optimize/dimensions.ts";
+import { isVisualMime } from "../optimize/visual.ts";
 import { BLOB_BLOCKED_REASON, isAuthPubkeyBanned, rejectBannedPubkey, rejectBlockedBlob } from "./moderation-guard.ts";
+import { mayStoreVisuals, rejectVisual, rejectVisualFile } from "./visual-guard.ts";
 
 /** BUD-02 Blob Descriptor */
 interface BlobDescriptor {
@@ -157,6 +160,10 @@ export function buildUploadRouter(
       );
     }
 
+    if (isVisualMime(xContentType) && !mayStoreVisuals(runtime, preflightPubkey)) {
+      return rejectVisual(ctx);
+    }
+
     if (getPool().available === 0) {
       return errorResponse(ctx, 503, "Server busy, try again later");
     }
@@ -259,6 +266,12 @@ export function buildUploadRouter(
         415,
         `Server does not accept ${mimeType} blobs`,
       );
+    }
+
+    const visualsAllowed = mayStoreVisuals(runtime, auth?.pubkey);
+    if (!visualsAllowed && isVisualMime(mimeType)) {
+      debug(debugPrefix, `rejected: pubkey may not store visuals, mime=${mimeType}`);
+      return rejectVisual(ctx);
     }
 
     const xSha256 = ctx.req.header("x-sha-256")?.toLowerCase() ?? null;
@@ -448,6 +461,15 @@ export function buildUploadRouter(
         throw cleanupErr;
       }
       return errorResponse(ctx, 403, BLOB_BLOCKED_REASON);
+    }
+
+    if (!visualsAllowed) {
+      const rejection = await rejectVisualFile(ctx, session.tmpPath);
+      if (rejection) {
+        debug(debugPrefix, `rejected: pubkey may not store visuals, mime=${mimeType} status=${rejection.status}`);
+        await storage.abortWrite(session);
+        return rejection;
+      }
     }
 
     const blobType = mimeType !== "application/octet-stream" ? mimeType : null;

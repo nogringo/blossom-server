@@ -67,8 +67,8 @@ export interface RuleProbeResult {
   /** Index into the submitted (or saved) rule list, or null when no rule admits the upload. */
   ruleIndex: number | null;
   accepted: boolean;
-  /** HTTP status the endpoint would return at the rule gate. */
-  status: 200 | 401 | 415;
+  /** HTTP status the endpoint would return at the rule gate, or 403 from upload.visualAllowlist. */
+  status: 200 | 401 | 403 | 415;
   reason: string | null;
 }
 
