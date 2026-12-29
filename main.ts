@@ -192,7 +192,7 @@ const server = Deno.serve(
       );
       console.log(
         "  BUD-09: PUT /report             " +
-          (config.report.enabled ? "ready" : "disabled"),
+          (config.report.enabled ? `ready${runtime.reportWebhook ? " (webhook on)" : ""}` : "disabled"),
       );
       console.log(
         "  BUD-11: Auth                    " +

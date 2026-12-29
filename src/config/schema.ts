@@ -531,6 +531,14 @@ const ReportSchema = z.object({
     .describe(
       "Enable the PUT /report endpoint (BUD-09). Clients submit NIP-56 kind:1984 report events to flag blobs for operator review.",
     ),
+  webhook: z
+    .object({
+      url: z
+        .url({ protocol: /^https?$/, error: "Expected an http:// or https:// URL" })
+        .describe("Address that receives new reports as a JSON POST. Use ${ENV_VAR} syntax when it contains a secret."),
+    })
+    .optional()
+    .describe("Tell the operator about new reports of stored blobs, at most once per minute. Unset by default."),
 });
 
 const NetworkSchema = z.object({

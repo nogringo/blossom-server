@@ -6,6 +6,8 @@
 
 - Add `upload.visualAllowlist` to let only the pubkeys of a list kept at an https URL store images and videos on `/upload`, `/mirror`, and `/media`, checking
   the content as well as the declared type.
+- Add `report.webhook.url` to send new `PUT /report` reports of stored blobs to the operator as a JSON POST, for example to get phone notifications through
+  ntfy.
 
 ## 6.5.2 - 2026-12-23
 

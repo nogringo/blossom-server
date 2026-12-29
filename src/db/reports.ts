@@ -39,12 +39,13 @@ export interface ReportRecord {
  * Insert a single report row.
  * Uses INSERT OR IGNORE so submitting the same event for the same blob twice
  * is idempotent — no error, no duplicate rows.
+ * Returns true if the row is new.
  */
 export async function insertReport(
   db: Client,
   report: Omit<ReportRecord, "id" | "dismissed">,
-): Promise<void> {
-  await db.execute({
+): Promise<boolean> {
+  const rs = await db.execute({
     sql: `INSERT OR IGNORE INTO reports (event_id, reporter, blob, type, content, created)
           VALUES (?, ?, ?, ?, ?, ?)`,
     args: [
@@ -56,6 +57,7 @@ export async function insertReport(
       report.created,
     ],
   });
+  return rs.rowsAffected > 0;
 }
 
 /** Valid column names for report list sorting (allowlist against SQL injection). */
